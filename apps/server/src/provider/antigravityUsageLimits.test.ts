@@ -76,7 +76,7 @@ const probeWith = Effect.fn("probeWith")(function* (input: {
   const usage = yield* makeAntigravityUsageProbe({
     profileDirectory,
     authMethod: "oauth-personal",
-    environment: { PATH: "/usr/bin:/bin" },
+    environment: { PATH: "/usr/bin:/bin", HOME: "/home/signed-in" },
     executable: Effect.succeed({
       executablePath,
       version: input.version === undefined ? "1.5.22" : input.version,
@@ -124,6 +124,22 @@ describe("Antigravity usage limits", () => {
             windowDurationMins: 300,
           },
         ]);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("reads the keyring sign-in through the real home without an instance token", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const limits = yield* probeWith({
+          signedIn: false,
+          script: [
+            `[ "$HOME" = /home/signed-in ] || exit 8`,
+            `[ -z "$SSH_CONNECTION$AGY_ACP_FORCE_FILE_STORAGE" ] || exit 7`,
+            `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
+          ].join("\n"),
+        });
+        expect(limits.unavailable).toBeUndefined();
+        expect(limits.windows).toHaveLength(3);
       }).pipe(Effect.scoped),
     );
 
